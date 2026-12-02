@@ -21,7 +21,7 @@ if (missing.length) {
 
 // Hosting dashboards may keep pasted quotes and stray whitespace; .env files
 // store the key on one line with literal "\n" sequences.
-function normalizePrivateKey(raw: string): string {
+export function normalizePrivateKey(raw: string): string {
   let key = raw.trim();
   if (key.length >= 2 && key.startsWith('"') && key.endsWith('"')) {
     key = key.slice(1, -1);
