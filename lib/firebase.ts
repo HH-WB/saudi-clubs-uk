@@ -1,4 +1,5 @@
 import { getApp, getApps, initializeApp, type FirebaseOptions } from "firebase/app";
+import { getAuth } from "firebase/auth";
 
 // Each variable is read with static `process.env.NEXT_PUBLIC_*` access so
 // Next.js can inline the values into the client bundle at build time.
@@ -13,3 +14,5 @@ const firebaseConfig: FirebaseOptions = {
 
 // Reuse the existing app on hot reload instead of initializing a duplicate.
 export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+export const auth = getAuth(app);
