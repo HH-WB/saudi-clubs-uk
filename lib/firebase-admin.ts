@@ -19,6 +19,16 @@ if (missing.length) {
   throw new Error(`Missing Firebase Admin env vars: ${missing.join(", ")}`);
 }
 
+// Hosting dashboards may keep pasted quotes and stray whitespace; .env files
+// store the key on one line with literal "\n" sequences.
+function normalizePrivateKey(raw: string): string {
+  let key = raw.trim();
+  if (key.length >= 2 && key.startsWith('"') && key.endsWith('"')) {
+    key = key.slice(1, -1);
+  }
+  return key.replace(/\\n/g, "\n");
+}
+
 // Reuse the existing app on hot reload instead of initializing a duplicate.
 const app = getApps().length
   ? getApp()
@@ -26,8 +36,7 @@ const app = getApps().length
       credential: cert({
         projectId,
         clientEmail,
-        // .env files store the key on one line with literal "\n" sequences.
-        privateKey: privateKey!.replace(/\\n/g, "\n"),
+        privateKey: normalizePrivateKey(privateKey!),
       }),
     });
 
