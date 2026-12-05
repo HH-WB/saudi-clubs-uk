@@ -40,11 +40,19 @@ function Field({
   );
 }
 
+/** Digits only, at most 6, shown as 12-34-56 while typing. */
+function formatSortCode(input: string) {
+  const digits = input.replace(/\D/g, "").slice(0, 6);
+  return digits.match(/.{1,2}/g)?.join("-") ?? "";
+}
+
 export default function NewEventPage() {
   const router = useRouter();
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [clubs, setClubs] = useState<Club[] | null>(null);
   const [price, setPrice] = useState("");
+  const [sortCode, setSortCode] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -208,18 +216,26 @@ export default function NewEventPage() {
               name="sortCode"
               label="رمز الفرع (Sort code)"
               inputMode="numeric"
+              autoComplete="off"
               placeholder="12-34-56"
               dir="ltr"
+              maxLength={8}
               required
+              value={sortCode}
+              onChange={(e) => setSortCode(formatSortCode(e.target.value))}
               error={errors.sortCode}
             />
             <Field
               name="accountNumber"
-              label="رقم الحساب"
+              label="رقم الحساب (8 أرقام)"
               inputMode="numeric"
+              autoComplete="off"
               placeholder="12345678"
               dir="ltr"
+              maxLength={8}
               required
+              value={accountNumber}
+              onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 8))}
               error={errors.accountNumber}
             />
           </fieldset>

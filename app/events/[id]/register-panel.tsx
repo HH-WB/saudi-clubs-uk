@@ -78,13 +78,14 @@ const secondaryClass =
 const dangerClass =
   "block w-full rounded-lg py-2 text-center text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50";
 
-export default function RegisterPanel({ eventId }: { eventId: string }) {
+export default function RegisterPanel({ eventId, clubId }: { eventId: string; clubId: string }) {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   // undefined = still loading; null = not registered.
   const [registration, setRegistration] = useState<Registration | null | undefined>(undefined);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [organizer, setOrganizer] = useState(false);
 
   async function call(method: "GET" | "POST" | "PATCH", u: User, action?: Action) {
     const res = await fetch(`/api/events/${eventId}/registration`, {
@@ -103,6 +104,21 @@ export default function RegisterPanel({ eventId }: { eventId: string }) {
   }
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
+
+  // Organizers of this event's club get a shortcut to its dashboard.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    user
+      .getIdToken()
+      .then((t) => fetch("/api/organizer/clubs", { headers: { Authorization: `Bearer ${t}` } }))
+      .then((r) => (r.ok ? r.json() : []))
+      .then((clubs: { id: string }[]) => !cancelled && setOrganizer(clubs.some((c) => c.id === clubId)))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, clubId]);
 
   useEffect(() => {
     if (!user) return;
@@ -238,6 +254,14 @@ export default function RegisterPanel({ eventId }: { eventId: string }) {
 
   return (
     <section className="mt-6 border-t border-gray-200 pt-6">
+      {organizer && (
+        <Link
+          href={`/organizer/events/${eventId}`}
+          className="mb-4 block rounded-lg bg-gray-900 py-3 text-center font-medium text-white hover:bg-gray-700"
+        >
+          لوحة إدارة الفعالية (للمنظمين)
+        </Link>
+      )}
       {content}
       {error && (
         <p role="alert" className="mt-4 text-center text-sm text-red-600">

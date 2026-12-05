@@ -59,7 +59,7 @@ async function EventDetails({ params }: Pick<PageProps<"/events/[id]">, "params"
           </div>
         ))}
       </dl>
-      <RegisterPanel eventId={id} />
+      <RegisterPanel eventId={id} clubId={event.get("clubId")} />
     </article>
   );
 }
