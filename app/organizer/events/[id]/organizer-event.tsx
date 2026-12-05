@@ -79,6 +79,9 @@ export default function OrganizerEvent({ id }: { id: string }) {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const [drafting, setDrafting] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(
     async (u: User) => {
@@ -113,6 +116,26 @@ export default function OrganizerEvent({ id }: { id: string }) {
     setError(r.error);
     await load(user);
     setBusy(null);
+  }
+
+  async function draftAnnouncement() {
+    if (!user) return;
+    setDrafting(true);
+    setCopied(false);
+    setError("");
+    const r = await authedJson<{ text: string }>(user, `/api/organizer/events/${id}/announcement`, { method: "POST" });
+    if (r.error) setError(r.error);
+    else setAnnouncement(r.data.text);
+    setDrafting(false);
+  }
+
+  async function copyAnnouncement() {
+    try {
+      await navigator.clipboard.writeText(announcement);
+      setCopied(true);
+    } catch {
+      setError("ما قدرت أنسخ، انسخه يدوي من المربع");
+    }
   }
 
   if (user === null) {
@@ -188,6 +211,26 @@ export default function OrganizerEvent({ id }: { id: string }) {
             </div>
           ))}
         </dl>
+
+        <div className="space-y-2 rounded-xl border border-gray-200 p-4">
+          <button onClick={draftAnnouncement} disabled={drafting} className={`${secondary} w-full`}>
+            {drafting ? "جارٍ الكتابة…" : announcement ? "✨ اكتب إعلان ثاني" : "✨ اكتب إعلان واتساب بالذكاء الاصطناعي"}
+          </button>
+          {announcement && (
+            <>
+              <textarea
+                value={announcement}
+                onChange={(e) => setAnnouncement(e.target.value)}
+                rows={10}
+                className="w-full rounded-lg border border-gray-300 p-3 text-sm focus:border-green-600 focus:outline-none"
+              />
+              <p className="text-xs text-gray-500">راجع النص وعدّل عليه قبل ما تنشره.</p>
+              <button onClick={copyAnnouncement} className={`${primary} w-full`}>
+                {copied ? "تم النسخ ✓" : "انسخ الإعلان"}
+              </button>
+            </>
+          )}
+        </div>
 
         <input
           type="search"
