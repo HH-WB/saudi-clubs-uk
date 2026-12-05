@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import type { Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin";
 import { DOC_ID } from "@/lib/events";
+import RegisterPanel from "./register-panel";
 
 const dateFormat = new Intl.DateTimeFormat("ar", {
   timeZone: "Europe/London",
   dateStyle: "full",
   timeStyle: "short",
 });
-const priceFormat = new Intl.NumberFormat("ar", { style: "currency", currency: "GBP" });
+const priceFormat = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 
 export default function EventPage({ params }: PageProps<"/events/[id]">) {
   return (
@@ -51,6 +52,7 @@ async function EventDetails({ params }: Pick<PageProps<"/events/[id]">, "params"
           </div>
         ))}
       </dl>
+      <RegisterPanel eventId={id} />
     </article>
   );
 }

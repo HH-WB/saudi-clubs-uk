@@ -10,7 +10,7 @@ export type ValidEvent = {
   location: string;
   capacity: number;
   pricePence: number;
-  paymentDeadlineHours: number;
+  paymentDeadlineHours: number | null; // null for free events
   payment: Payment | null; // null for free events
 };
 
@@ -103,12 +103,12 @@ export function validateEvent(body: unknown, now: Date = new Date()): Validation
     errors.price = "السعر يجب أن يكون بين 0 و1000 جنيه، بمنزلتين عشريتين كحد أقصى";
   }
 
-  const paymentDeadlineHours = intInRange(str("paymentDeadlineHours"), 1, 168);
-  if (paymentDeadlineHours === null) errors.paymentDeadlineHours = "مهلة الدفع يجب أن تكون عدد ساعات صحيحاً بين 1 و168";
-
-  // Bank details only matter for paid events; for free ones they are ignored and never stored.
+  // Payment deadline and bank details only matter for paid events; for free ones they are ignored and never stored.
+  let paymentDeadlineHours: number | null = null;
   let payment: Payment | null = null;
   if (pricePence !== 0) {
+    paymentDeadlineHours = intInRange(str("paymentDeadlineHours"), 1, 168);
+    if (paymentDeadlineHours === null) errors.paymentDeadlineHours = "مهلة الدفع يجب أن تكون عدد ساعات صحيحاً بين 1 و168";
     const accountName = str("accountName");
     const sortCode = str("sortCode").replace(/[\s-]/g, "");
     const accountNumber = str("accountNumber").replace(/\s/g, "");
@@ -129,7 +129,7 @@ export function validateEvent(body: unknown, now: Date = new Date()): Validation
       location,
       capacity: capacity!,
       pricePence: pricePence!,
-      paymentDeadlineHours: paymentDeadlineHours!,
+      paymentDeadlineHours,
       payment,
     },
   };

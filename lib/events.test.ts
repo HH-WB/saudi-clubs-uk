@@ -60,19 +60,36 @@ test("paid event: bank details are required", () => {
   assert.deepEqual(Object.keys(r.errors).sort(), ["accountName", "accountNumber", "sortCode"]);
 });
 
-test("free event: bank details not required, payment is null", () => {
+test("free event: bank details and deadline not required, both null", () => {
   for (const price of ["0", "0.00"]) {
-    const r = validateEvent({ ...paid, price, accountName: "", sortCode: "", accountNumber: "" }, now);
+    const r = validateEvent(
+      { ...paid, price, paymentDeadlineHours: "", accountName: "", sortCode: "", accountNumber: "" },
+      now,
+    );
     assert.ok(r.ok, price);
     assert.equal(r.value.pricePence, 0);
+    assert.equal(r.value.paymentDeadlineHours, null);
     assert.equal(r.value.payment, null);
   }
 });
 
-test("free event: bank details sent anyway are dropped", () => {
+test("free event: bank details and deadline sent anyway are dropped", () => {
   const r = validateEvent({ ...paid, price: "0" }, now);
   assert.ok(r.ok);
+  assert.equal(r.value.paymentDeadlineHours, null);
   assert.equal(r.value.payment, null);
+});
+
+test("paid event: deadline still required", () => {
+  const r = validateEvent({ ...paid, paymentDeadlineHours: "" }, now);
+  assert.ok(!r.ok);
+  assert.deepEqual(Object.keys(r.errors), ["paymentDeadlineHours"]);
+});
+
+test("paid event: deadline kept", () => {
+  const r = validateEvent(paid, now);
+  assert.ok(r.ok);
+  assert.equal(r.value.paymentDeadlineHours, 48);
 });
 
 test("free event: still validates every other field", () => {

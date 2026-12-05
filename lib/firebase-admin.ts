@@ -1,6 +1,6 @@
 import "server-only";
 import { cert, getApp, getApps, initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
+import { getAuth, type DecodedIdToken } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 
 const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID;
@@ -43,12 +43,12 @@ const app = getApps().length
 export const adminDb = getFirestore(app);
 export const adminAuth = getAuth(app);
 
-/** UID from "Authorization: Bearer <Firebase ID token>", or null if missing or invalid. */
-export async function uidFromRequest(request: Request): Promise<string | null> {
+/** Verified token from "Authorization: Bearer <Firebase ID token>", or null if missing or invalid. */
+export async function tokenFromRequest(request: Request): Promise<DecodedIdToken | null> {
   const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
   if (!token) return null;
   try {
-    return (await adminAuth.verifyIdToken(token)).uid;
+    return await adminAuth.verifyIdToken(token);
   } catch {
     return null;
   }

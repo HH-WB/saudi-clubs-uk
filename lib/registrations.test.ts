@@ -1,0 +1,53 @@
+// Run: node --test lib/registrations.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { REF_ALPHABET, decideRegistration, formatReference, randomRefPrefix } from "./registrations.ts";
+
+const now = new Date("2026-12-05T10:00:00Z");
+const free = { pricePence: 0, capacity: 2, paymentDeadlineHours: null };
+const paid = { pricePence: 1250, capacity: 2, paymentDeadlineHours: 48 };
+
+test("free event with a seat: confirmed, no deadline", () => {
+  assert.deepEqual(decideRegistration(free, 0, 1, "K7P", now), {
+    status: "confirmed",
+    takesSeat: true,
+    reference: "K7P-0001",
+    paymentDueAt: null,
+  });
+});
+
+test("paid event with a seat: awaiting_payment, due now + deadline hours", () => {
+  const d = decideRegistration(paid, 0, 7, "K7P", now);
+  assert.equal(d.status, "awaiting_payment");
+  assert.equal(d.takesSeat, true);
+  assert.equal(d.reference, "K7P-0007");
+  assert.equal(d.paymentDueAt?.toISOString(), "2026-12-07T10:00:00.000Z");
+});
+
+test("last seat is taken, the next one waits", () => {
+  assert.equal(decideRegistration(paid, 1, 2, "K7P", now).status, "awaiting_payment");
+  const full = decideRegistration(paid, 2, 3, "K7P", now);
+  assert.deepEqual(full, { status: "waitlist", takesSeat: false, reference: "K7P-0003", paymentDueAt: null });
+  assert.equal(decideRegistration(free, 2, 3, "K7P", now).status, "waitlist");
+});
+
+test("paid event without a deadline is a data error", () => {
+  assert.throws(() => decideRegistration({ ...paid, paymentDeadlineHours: null }, 0, 1, "K7P", now));
+});
+
+test("reference format", () => {
+  assert.equal(formatReference("K7P", 7), "K7P-0007");
+  assert.equal(formatReference("K7P", 9999), "K7P-9999");
+  assert.equal(formatReference("K7P", 12345), "K7P-12345");
+});
+
+test("prefix uses 3 unambiguous characters", () => {
+  for (const c of "O0I1L") assert.ok(!REF_ALPHABET.includes(c), c);
+  const seen = new Set<string>();
+  for (let i = 0; i < 500; i++) {
+    const p = randomRefPrefix();
+    assert.match(p, /^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{3}$/);
+    seen.add(p);
+  }
+  assert.ok(seen.size > 400); // random, not constant
+});

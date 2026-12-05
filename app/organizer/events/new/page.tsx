@@ -76,6 +76,8 @@ export default function NewEventPage() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!user) return;
+    // Read the form before any await: React clears e.currentTarget once the handler yields.
+    const body = JSON.stringify(Object.fromEntries(new FormData(e.currentTarget)));
     setBusy(true);
     setErrors({});
     setError("");
@@ -86,7 +88,7 @@ export default function NewEventPage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${await user.getIdToken()}`,
         },
-        body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))),
+        body,
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 201) return router.push(`/events/${data.id}`);
@@ -183,18 +185,20 @@ export default function NewEventPage() {
           onChange={(e) => setPrice(e.target.value)}
           error={errors.price}
         />
-        <Field
-          name="paymentDeadlineHours"
-          label="مهلة الدفع بالساعات"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={168}
-          step={1}
-          dir="ltr"
-          required
-          error={errors.paymentDeadlineHours}
-        />
+        {!free && (
+          <Field
+            name="paymentDeadlineHours"
+            label="مهلة الدفع بالساعات"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={168}
+            step={1}
+            dir="ltr"
+            required
+            error={errors.paymentDeadlineHours}
+          />
+        )}
 
         {!free && (
           <fieldset className="space-y-4 rounded-lg border border-gray-200 p-4">

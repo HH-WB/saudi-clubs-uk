@@ -11,6 +11,7 @@ import {
   signOut,
   type User,
 } from "firebase/auth";
+import { useRouter } from "next/navigation";
 import { auth } from "@/lib/firebase";
 
 const EMAIL_KEY = "emailForSignIn";
@@ -30,7 +31,16 @@ function arabicError(e: unknown) {
   return ERRORS[code] ?? "حدث خطأ، حاول مرة أخرى";
 }
 
+// Only same-site paths, so a crafted login link cannot redirect to another site.
+function safeNext(): string | null {
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : null;
+}
+
 export default function LoginPage() {
+  const router = useRouter();
+  // Read once on load: the email-link flow later strips the query string.
+  const next = useRef<string | null>(null);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [email, setEmail] = useState("");
   const [needEmail, setNeedEmail] = useState(false);
@@ -56,7 +66,11 @@ export default function LoginPage() {
   }
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, setUser);
+    next.current = safeNext();
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      if (u && next.current) router.replace(next.current);
+    });
     if (!linkHandled.current && isSignInWithEmailLink(auth, window.location.href)) {
       linkHandled.current = true;
       // Deferred so state updates happen after the effect, not inside it.
@@ -67,7 +81,7 @@ export default function LoginPage() {
       });
     }
     return unsub;
-  }, []);
+  }, [router]);
 
   async function google() {
     setError("");
@@ -86,7 +100,7 @@ export default function LoginPage() {
     setError("");
     try {
       await sendSignInLinkToEmail(auth, addr, {
-        url: window.location.origin + "/login",
+        url: window.location.origin + "/login" + (next.current ? `?next=${encodeURIComponent(next.current)}` : ""),
         handleCodeInApp: true,
       });
       localStorage.setItem(EMAIL_KEY, addr);
