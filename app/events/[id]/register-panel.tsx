@@ -5,20 +5,46 @@ import Link from "next/link";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 
+type Status =
+  | "confirmed"
+  | "awaiting_payment"
+  | "payment_submitted"
+  | "cash_pending"
+  | "paid"
+  | "waitlist"
+  | "expired"
+  | "cancelled";
+type Action = "submitted" | "cash" | "cancel";
+
 type Registration = {
-  status: "confirmed" | "awaiting_payment" | "waitlist";
+  status: Status;
   reference: string;
+  checkedIn: boolean;
   waitlistPosition?: number;
   paymentDueAt?: string;
   payment?: { accountName: string; sortCode: string; accountNumber: string } | null;
 };
 
 const GENERIC_ERROR = "حدث خطأ، حاول مرة أخرى";
-const STATUS_TEXT: Record<Registration["status"], string> = {
+const STATUS_TEXT: Record<Status, string> = {
   confirmed: "تم تأكيد تسجيلك",
   awaiting_payment: "مقعدك محجوز بانتظار الدفع",
+  payment_submitted: "بانتظار تأكيد المنظم لاستلام التحويل",
+  cash_pending: "مقعدك محجوز، والدفع كاش",
+  paid: "تم تأكيد الدفع، مقعدك مؤكد",
   waitlist: "أنت في قائمة الانتظار",
+  expired: "انتهت مهلة الدفع وأُلغي الحجز",
+  cancelled: "ألغيت تسجيلك",
 };
+const STATUS_NOTE: Partial<Record<Status, string>> = {
+  payment_submitted: "بيراجع المنظم كشف الحساب ويأكد. لو احتجت تلغي، تواصل معه.",
+  cash_pending: "ادفع المبلغ كاش للمنظم قبل الفعالية أو عند الحضور. وإذا حوّلت بدال الكاش، اضغط \"حوّلت المبلغ\".",
+  paid: "لو احتجت تلغي أو تسترد المبلغ، تواصل مع المنظم.",
+  waitlist: "لو انفتح مقعد، بتنتقل له تلقائياً حسب ترتيبك. ارجع لهالصفحة عشان تشوف حالتك.",
+  expired: "تقدر تسجل من جديد، وبتدخل آخر الطابور.",
+};
+const CAN_CANCEL: Status[] = ["confirmed", "awaiting_payment", "cash_pending", "waitlist"];
+
 const dueFormat = new Intl.DateTimeFormat("ar", {
   timeZone: "Europe/London",
   dateStyle: "full",
@@ -27,6 +53,10 @@ const dueFormat = new Intl.DateTimeFormat("ar", {
 
 const buttonClass =
   "block w-full rounded-lg bg-green-700 py-3 text-center font-medium text-white hover:bg-green-600 disabled:opacity-50";
+const secondaryClass =
+  "block w-full rounded-lg border border-gray-300 py-3 text-center font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50";
+const dangerClass =
+  "block w-full rounded-lg py-2 text-center text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50";
 
 export default function RegisterPanel({ eventId }: { eventId: string }) {
   const [user, setUser] = useState<User | null | undefined>(undefined);
@@ -34,15 +64,22 @@ export default function RegisterPanel({ eventId }: { eventId: string }) {
   const [registration, setRegistration] = useState<Registration | null | undefined>(undefined);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
-  async function call(method: "GET" | "POST", u: User) {
+  async function call(method: "GET" | "POST" | "PATCH", u: User, action?: Action) {
     const res = await fetch(`/api/events/${eventId}/registration`, {
       method,
-      headers: { Authorization: `Bearer ${await u.getIdToken()}` },
+      headers: {
+        Authorization: `Bearer ${await u.getIdToken()}`,
+        ...(action ? { "Content-Type": "application/json" } : {}),
+      },
+      body: action ? JSON.stringify({ action }) : undefined,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error ?? GENERIC_ERROR);
-    return data.registration as Registration | null;
+    return {
+      registration: data.registration as Registration | null | undefined,
+      error: res.ok ? "" : ((data.error as string | undefined) ?? GENERIC_ERROR),
+    };
   }
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
@@ -51,22 +88,29 @@ export default function RegisterPanel({ eventId }: { eventId: string }) {
     if (!user) return;
     let cancelled = false;
     call("GET", user)
-      .then((r) => !cancelled && setRegistration(r))
-      .catch((e: Error) => !cancelled && setError(e.message));
+      .then((r) => {
+        if (cancelled) return;
+        if (r.registration !== undefined) setRegistration(r.registration);
+        setError(r.error);
+      })
+      .catch(() => !cancelled && setError(GENERIC_ERROR));
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- call only depends on eventId, fixed for this page
   }, [user]);
 
-  async function register() {
+  async function run(method: "POST" | "PATCH", action?: Action) {
     if (!user) return;
     setBusy(true);
     setError("");
+    setConfirmCancel(false);
     try {
-      setRegistration(await call("POST", user));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : GENERIC_ERROR);
+      const r = await call(method, user, action);
+      if (r.registration !== undefined) setRegistration(r.registration);
+      setError(r.error);
+    } catch {
+      setError(GENERIC_ERROR);
     }
     setBusy(false);
   }
@@ -82,28 +126,35 @@ export default function RegisterPanel({ eventId }: { eventId: string }) {
     content = <p className="text-center text-gray-500">جارٍ التحميل…</p>;
   } else if (registration === null) {
     content = (
-      <button onClick={register} disabled={busy} className={buttonClass}>
+      <button onClick={() => run("POST")} disabled={busy} className={buttonClass}>
         {busy ? "جارٍ التسجيل…" : "سجّل"}
       </button>
     );
   } else if (registration) {
     const r = registration;
+    const ended = r.status === "expired" || r.status === "cancelled";
     content = (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <p className="text-lg font-bold">{STATUS_TEXT[r.status]}</p>
-        <div>
-          <p className="text-sm text-gray-500">الرقم المرجعي</p>
-          <p className="font-mono text-lg font-bold" dir="ltr">
-            {r.reference}
-          </p>
-        </div>
+        {STATUS_NOTE[r.status] && <p className="text-sm text-gray-600">{STATUS_NOTE[r.status]}</p>}
+
+        {!ended && (
+          <div>
+            <p className="text-sm text-gray-500">الرقم المرجعي</p>
+            <p className="font-mono text-lg font-bold" dir="ltr">
+              {r.reference}
+            </p>
+          </div>
+        )}
         {r.waitlistPosition && <p>ترتيبك في قائمة الانتظار: {r.waitlistPosition}</p>}
+        {r.checkedIn && <p className="rounded-lg bg-green-50 p-3 text-green-800">تم تسجيل حضورك ✓</p>}
+
         {r.status === "awaiting_payment" && r.paymentDueAt && r.payment && (
           <div className="space-y-2 rounded-lg bg-amber-50 p-4">
             <p>
               حوّل المبلغ قبل: <strong>{dueFormat.format(new Date(r.paymentDueAt))} بتوقيت لندن</strong>
             </p>
-            <p className="text-sm">اكتب الرقم المرجعي في خانة المرجع عند التحويل.</p>
+            <p className="text-sm">اكتب الرقم المرجعي في خانة المرجع (Reference) عند التحويل.</p>
             <dl className="space-y-1">
               <div>
                 <dt className="inline text-gray-600">اسم صاحب الحساب: </dt>
@@ -124,6 +175,40 @@ export default function RegisterPanel({ eventId }: { eventId: string }) {
             </dl>
           </div>
         )}
+
+        {(r.status === "awaiting_payment" || r.status === "cash_pending") && (
+          <button onClick={() => run("PATCH", "submitted")} disabled={busy} className={buttonClass}>
+            حوّلت المبلغ
+          </button>
+        )}
+        {r.status === "awaiting_payment" && (
+          <button onClick={() => run("PATCH", "cash")} disabled={busy} className={secondaryClass}>
+            بدفع كاش
+          </button>
+        )}
+
+        {ended && (
+          <button onClick={() => run("POST")} disabled={busy} className={buttonClass}>
+            {busy ? "جارٍ التسجيل…" : "سجّل من جديد"}
+          </button>
+        )}
+
+        {CAN_CANCEL.includes(r.status) &&
+          (confirmCancel ? (
+            <div className="space-y-2 rounded-lg border border-red-200 p-3">
+              <p className="text-center text-sm">متأكد تبي تلغي؟ بيروح مقعدك لغيرك.</p>
+              <button onClick={() => run("PATCH", "cancel")} disabled={busy} className={dangerClass}>
+                نعم، ألغِ التسجيل
+              </button>
+              <button onClick={() => setConfirmCancel(false)} disabled={busy} className={secondaryClass}>
+                لا، تراجع
+              </button>
+            </div>
+          ) : (
+            <button onClick={() => setConfirmCancel(true)} disabled={busy} className={dangerClass}>
+              إلغاء التسجيل
+            </button>
+          ))}
       </div>
     );
   }
