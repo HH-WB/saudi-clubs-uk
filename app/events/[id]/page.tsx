@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import type { Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin";
 import { DOC_ID } from "@/lib/events";
@@ -11,6 +12,11 @@ const dateFormat = new Intl.DateTimeFormat("ar", {
   timeStyle: "short",
 });
 const priceFormat = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+
+function seatsText(capacity: number, taken: number) {
+  const left = Math.max(0, capacity - taken);
+  return left ? `باقي ${left} من ${capacity}` : `مكتملة (${capacity})، التسجيل الحين يدخلك قائمة الانتظار`;
+}
 
 export default function EventPage({ params }: PageProps<"/events/[id]">) {
   return (
@@ -26,6 +32,7 @@ export default function EventPage({ params }: PageProps<"/events/[id]">) {
 
 async function EventDetails({ params }: Pick<PageProps<"/events/[id]">, "params">) {
   const { id } = await params;
+  await connection(); // live seat count; the Firestore client also uses randomness Next must not prerender
   if (!DOC_ID.test(id)) notFound();
   const event = await adminDb.collection("events").doc(id).get();
   if (!event.exists) notFound();
@@ -38,7 +45,7 @@ async function EventDetails({ params }: Pick<PageProps<"/events/[id]">, "params"
     ["الموعد", `${dateFormat.format((event.get("startsAt") as Timestamp).toDate())} بتوقيت لندن`],
     ["الموقع", event.get("location")],
     ["السعر", pricePence === 0 ? "مجاناً" : priceFormat.format(pricePence / 100)],
-    ["العدد الأقصى", String(event.get("capacity"))],
+    ["المقاعد", seatsText(event.get("capacity"), event.get("seatsTaken") ?? 0)],
   ];
 
   return (

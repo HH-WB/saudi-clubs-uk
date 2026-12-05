@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase";
+import qrcode from "qrcode-generator";
 
 type Status =
   | "confirmed"
@@ -44,6 +45,25 @@ const STATUS_NOTE: Partial<Record<Status, string>> = {
   expired: "تقدر تسجل من جديد، وبتدخل آخر الطابور.",
 };
 const CAN_CANCEL: Status[] = ["confirmed", "awaiting_payment", "cash_pending", "waitlist"];
+const HAS_SEAT: Status[] = ["confirmed", "awaiting_payment", "payment_submitted", "cash_pending", "paid"];
+
+/** QR for the door: the organizer scans it with the phone camera, which opens the check-in page. */
+function CheckInQr({ url }: { url: string }) {
+  const qr = qrcode(0, "M");
+  qr.addData(url);
+  qr.make();
+  return (
+    <div className="space-y-2 rounded-lg border border-gray-200 p-4 text-center">
+      <p className="font-medium">رمز الدخول</p>
+      <div
+        className="mx-auto w-56"
+        // SVG built locally from our own URL, no user input inside.
+        dangerouslySetInnerHTML={{ __html: qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) }}
+      />
+      <p className="text-sm text-gray-600">ورّه للمنظم عند الدخول</p>
+    </div>
+  );
+}
 
 const dueFormat = new Intl.DateTimeFormat("ar", {
   timeZone: "Europe/London",
@@ -148,6 +168,9 @@ export default function RegisterPanel({ eventId }: { eventId: string }) {
         )}
         {r.waitlistPosition && <p>ترتيبك في قائمة الانتظار: {r.waitlistPosition}</p>}
         {r.checkedIn && <p className="rounded-lg bg-green-50 p-3 text-green-800">تم تسجيل حضورك ✓</p>}
+        {user && HAS_SEAT.includes(r.status) && !r.checkedIn && (
+          <CheckInQr url={`${window.location.origin}/organizer/events/${eventId}/check-in/${user.uid}`} />
+        )}
 
         {r.status === "awaiting_payment" && r.paymentDueAt && r.payment && (
           <div className="space-y-2 rounded-lg bg-amber-50 p-4">

@@ -1,3 +1,4 @@
+import type { Timestamp } from "firebase-admin/firestore";
 import { adminDb, tokenFromRequest } from "@/lib/firebase-admin";
 import { DOC_ID } from "@/lib/events";
 import { isEventOrganizer } from "@/lib/organizer";
@@ -12,6 +13,32 @@ import { eventRules, readSettle, writeSettle } from "@/lib/registration-store";
 
 const ACTIONS: OrganizerAction[] = ["confirm_payment", "reject_payment", "cancel", "check_in", "undo_check_in"];
 const error = (status: number, message: string) => Response.json({ error: message }, { status });
+
+const iso = (t: unknown) => (t ? (t as Timestamp).toDate().toISOString() : null);
+
+// One registration, for the QR check-in page the organizer opens by scanning the student's code.
+export async function GET(request: Request, ctx: RouteContext<"/api/organizer/events/[id]/registrations/[uid]">) {
+  const uid = (await tokenFromRequest(request))?.uid;
+  if (!uid) return error(401, "يجب تسجيل الدخول");
+  const { id, uid: regId } = await ctx.params;
+  if (!DOC_ID.test(id) || !DOC_ID.test(regId)) return error(404, "غير موجود");
+  const eventRef = adminDb.collection("events").doc(id);
+  if (!(await isEventOrganizer(uid, eventRef))) return error(403, "لست منظماً لهذه الفعالية");
+
+  const [event, reg] = await adminDb.getAll(eventRef, eventRef.collection("registrations").doc(regId));
+  if (!reg.exists) return error(404, "هذا الشخص غير مسجل في الفعالية");
+  return Response.json({
+    event: { id, title: event.get("title") as string, pricePence: event.get("pricePence") as number },
+    registration: {
+      uid: regId,
+      reference: reg.get("reference") as string,
+      status: reg.get("status") as string,
+      name: (reg.get("name") ?? null) as string | null,
+      email: (reg.get("email") ?? null) as string | null,
+      checkedInAt: iso(reg.get("checkedInAt")),
+    },
+  });
+}
 
 // An organizer acts on one registration: confirm or reject a payment, cancel, or check in.
 export async function PATCH(request: Request, ctx: RouteContext<"/api/organizer/events/[id]/registrations/[uid]">) {
