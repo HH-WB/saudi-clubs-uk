@@ -42,3 +42,14 @@ const app = getApps().length
 
 export const adminDb = getFirestore(app);
 export const adminAuth = getAuth(app);
+
+/** UID from "Authorization: Bearer <Firebase ID token>", or null if missing or invalid. */
+export async function uidFromRequest(request: Request): Promise<string | null> {
+  const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
+  if (!token) return null;
+  try {
+    return (await adminAuth.verifyIdToken(token)).uid;
+  } catch {
+    return null;
+  }
+}
